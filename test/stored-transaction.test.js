@@ -30,6 +30,19 @@ test('stored transaction without a charged currency (bank rows, pending card row
   assert.equal(t.originalCurrency, 'ILS');
 });
 
+test('Cal credit: the library gives a pending credit a negative chargedAmount (upstream #807), it is positive', () => {
+  // A pending Cal row: chargedAmount = −trnAmt, originalAmount = +trnAmt for a credit.
+  const refund = {
+    date: '2026-09-25T21:00:00.000Z', processedDate: '2026-09-25T21:00:00.000Z', description: 'IZIRENT LETISHTE SOFIA',
+    originalAmount: 100, originalCurrency: '€', chargedAmount: -100, type: 'normal', status: 'pending',
+  };
+  assert.equal(toStoredTransaction({ accountNumber: '0228' }, refund, context).chargedAmount, 100);
+  // The same row from another company and a Cal purchase stay as they are.
+  assert.equal(toStoredTransaction({ accountNumber: '1' }, refund, { ...context, companyId: 'isracard' }).chargedAmount, -100);
+  const purchase = { ...refund, originalAmount: -100 };
+  assert.equal(toStoredTransaction({ accountNumber: '0228' }, purchase, context).chargedAmount, -100);
+});
+
 test('currencyToIsoCode: symbols to ISO codes, codes stay', () => {
   assert.equal(currencyToIsoCode('₪'), 'ILS');
   assert.equal(currencyToIsoCode('$'), 'USD');

@@ -20,7 +20,7 @@ export function toStoredTransaction(account, txn, { companyId, user, chatId }) {
     memo: txn.memo, // can be null
     originalAmount: txn.originalAmount,
     originalCurrency: currencyToIsoCode(txn.originalCurrency), // can be null, possible wrong value: ILS instead of USD
-    chargedAmount: txn.chargedAmount, // possible the same as originalAmount, even if originalCurrency is USD/EUR
+    chargedAmount: isCalCreditWithWrongSign(txn, companyId) ? -txn.chargedAmount : txn.chargedAmount, // possible the same as originalAmount, even if originalCurrency is USD/EUR
     chargedCurrency: currencyToIsoCode(txn.chargedCurrency) || null, // cards: completed rows only
     type: txn.type, // normal | installments
     status: txn.status, // completed | pending
@@ -32,6 +32,15 @@ export function toStoredTransaction(account, txn, { companyId, user, chatId }) {
     userCode: user,
     chatId: chatId
   };
+}
+
+/**
+ * Cal credit (refund) with a negative chargedAmount: the library gives a pending row
+ * chargedAmount = −trnAmt also for a credit (upstream #807 fixed completed rows only). The row
+ * then looks like its purchase and the sync skipped it as "near".
+ */
+function isCalCreditWithWrongSign(txn, companyId) {
+  return companyId === 'visaCal' && txn.originalAmount > 0 && txn.chargedAmount < 0;
 }
 
 /**
