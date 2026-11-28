@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { toStoredTransaction, currencyToIsoCode } from '../src/stored-transaction.js';
+import { toStoredTransaction, currencyToIsoCode, isLateRow } from '../src/stored-transaction.js';
 
 const context = { companyId: 'visaCal', user: 'SERGEI', chatId: '-1' };
 
@@ -36,4 +36,22 @@ test('currencyToIsoCode: symbols to ISO codes, codes stay', () => {
   assert.equal(currencyToIsoCode('€'), 'EUR');
   assert.equal(currencyToIsoCode('GBP'), 'GBP');
   assert.equal(currencyToIsoCode(undefined), '');
+});
+
+test('late row: a refund of an old purchase in the open statement or pending (Cal gives it the purchase date)', () => {
+  const start = new Date('2026-11-21T00:00:00.000Z'); // sync window: 7 days before 2026-11-28
+  const refund = { date: new Date('2026-09-25T21:00:00.000Z'), chargedAmount: 100, status: 'completed',
+    processedDate: new Date('2026-12-09T22:00:00.000Z') };
+  assert.equal(isLateRow(refund, start), true);
+  assert.equal(isLateRow({ ...refund, status: 'pending', processedDate: refund.date }, start), true);
+});
+
+test('late row: not a row of a closed statement, not a row inside the sync window', () => {
+  const start = new Date('2026-11-21T00:00:00.000Z');
+  const closed = { date: new Date('2026-10-15T21:00:00.000Z'), chargedAmount: -50, status: 'completed',
+    processedDate: new Date('2026-11-09T22:00:00.000Z') };
+  assert.equal(isLateRow(closed, start), false);
+  const recent = { date: new Date('2026-11-24T22:00:00.000Z'), chargedAmount: -50, status: 'completed',
+    processedDate: new Date('2026-12-09T22:00:00.000Z') };
+  assert.equal(isLateRow(recent, start), false);
 });

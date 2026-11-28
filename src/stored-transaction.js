@@ -33,3 +33,12 @@ export function toStoredTransaction(account, txn, { companyId, user, chatId }) {
     chatId: chatId
   };
 }
+
+/**
+ * A row dated before the sync window that came late: Cal gives a refund the date of the old
+ * purchase, and a purchase can come more than the window days after its date. Such a row is
+ * pending or in a statement that is not closed before the window start.
+ */
+export function isLateRow(t, startDate) {
+  return t.date < startDate && (t.status === 'pending' || t.processedDate >= startDate);
+}

@@ -90,6 +90,13 @@ test('sqlite: hasNear finds a row some hours off, not one on the next day', asyn
   await storage.close();
 });
 
+test('sqlite: hasNear does not take a refund for its purchase (same day, opposite sign)', async () => {
+  const storage = await tempStorage();
+  await storage.saveOrUpdate(txn({ chargedAmount: -100, status: 'completed' }));
+  assert.equal(await storage.hasNear(txn({ chargedAmount: 100, status: 'completed' })), false);
+  await storage.close();
+});
+
 test('sqlite: exportTo writes a full copy and replaces an old one', async () => {
   const storage = await tempStorage();
   await storage.saveOrUpdate(txn({ translatedDescription: 'Supermarket' }));

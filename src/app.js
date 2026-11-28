@@ -14,7 +14,7 @@ import { HapoalimOtpScraper } from './hapoalim-otp.js';
 import { VisaCalLoginScraper, isOtpLogin } from './visa-cal-login.js';
 import { hashFile } from './visa-cal-app.js';
 import { redactScraperError } from './redact.js';
-import { toStoredTransaction } from './stored-transaction.js';
+import { toStoredTransaction, isLateRow } from './stored-transaction.js';
 
 
 const DB_NAME = cfg('DB_NAME', 'shekelStreamer');
@@ -543,6 +543,9 @@ async function handleTransactions(taskKey, user, companyId, credentials, chatId)
       companyId: companyId,
       startDate,
       combineInstallments: false,
+      // The library drops rows dated before startDate, also late rows (isLateRow): the sync
+      // takes all rows of the fetched months. A backfill keeps the filter (Cal history windows).
+      ...(!taskBackfill && { outputData: { enableTransactionsFilterByDate: false } }),
       browser,
       skipCloseBrowser: true,
       // Debug only: the screenshot can show account data.
@@ -587,6 +590,25 @@ async function handleTransactions(taskKey, user, companyId, credentials, chatId)
       transactions.push(toStoredTransaction(account, txn, { companyId, user, chatId }));
     });
   });
+
+  if (!taskBackfill) {
+    // Rows dated before the window: only late rows that are not in the database, also at a date
+    // some hours off (the old image stored rows in UTC).
+    const kept = [];
+    let late = 0;
+    for (const transaction of transactions) {
+      if (transaction.date >= startDate) {
+        kept.push(transaction);
+      } else if (isLateRow(transaction, startDate) && !(await storage.hasNear(transaction))) {
+        kept.push(transaction);
+        late++;
+      }
+    }
+    transactions = kept;
+    if (late > 0) {
+      logger.info('Late rows (dated before the sync window).', { taskKey, count: late });
+    }
+  }
 
   if (transactions.length === 0) {
     logger.info(`No transactions found.`, { taskKey });
